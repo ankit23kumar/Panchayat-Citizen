@@ -1,0 +1,11 @@
+/* Carousel.css */
+.carousel-inner img {
+    width: 100%;
+    height: 500px;
+    object-fit: cover;
+  }
+  
+  /* .carousel .btn {
+    margin-top: 10px;
+  } */
+  
