@@ -6,6 +6,7 @@ import com.panchayat_service.service.NotificationService;
 import com.panchayat_service.service.UserService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.http.HttpStatus; // 1. ADD IMPORT
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.core.userdetails.UserDetails;
@@ -13,7 +14,7 @@ import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
 
-@CrossOrigin(origins = "http://localhost:5173")
+@CrossOrigin(origins = "http://localhost:5173", allowCredentials = "true")
 @RestController
 @RequestMapping("/api/admin")
 public class AdminController {
@@ -34,8 +35,7 @@ public class AdminController {
     }
 
     @PostMapping("/login")
-    public ResponseEntity<String> loginAdmin(@RequestBody User loginRequest) {
-        userService.loginUser(loginRequest.getUsername(), loginRequest.getPassword());
+    public ResponseEntity<String> loginAdmin() {
         return ResponseEntity.ok("Admin login successful");
     }
 
@@ -62,7 +62,7 @@ public class AdminController {
         List<User> citizens = userService.getUsersByRole("CITIZEN");
         return citizens.isEmpty() ? ResponseEntity.noContent().build() : ResponseEntity.ok(citizens);
     }
-
+    
     @PostMapping("/notifications")
     public ResponseEntity<Notification> createNotification(@RequestBody Notification notification) {
         return ResponseEntity.ok(notificationService.createNotification(notification));
@@ -81,10 +81,20 @@ public class AdminController {
 
     private String getCurrentUsername() {
         Object principal = SecurityContextHolder.getContext().getAuthentication().getPrincipal();
-        if (principal instanceof UserDetails userDetails) {
+        if (principal instanceof UserDetails) {
+            UserDetails userDetails = (UserDetails) principal;
             return userDetails.getUsername();
         }
         logger.warn("Failed to retrieve authenticated username.");
         throw new RuntimeException("User not authenticated");
+    }
+
+    // 2. ADD EXCEPTION HANDLER METHOD
+    @ExceptionHandler(IllegalArgumentException.class)
+    @ResponseStatus(HttpStatus.BAD_REQUEST)
+    public ResponseEntity<String> handleIllegalArgumentException(IllegalArgumentException ex) {
+        // This will catch exceptions from the registerUser method (e.g., "Username already exists")
+        // and return a 400 status with the specific error message.
+        return ResponseEntity.badRequest().body(ex.getMessage());
     }
 }

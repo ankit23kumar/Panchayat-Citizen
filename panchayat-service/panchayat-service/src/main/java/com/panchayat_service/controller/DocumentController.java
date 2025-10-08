@@ -1,15 +1,29 @@
 package com.panchayat_service.controller;
 
+import java.util.List;
+import java.util.Optional;
+
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.Authentication;
+import org.springframework.web.bind.annotation.CrossOrigin;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MultipartFile;
+import java.io.IOException;
+
 import com.panchayat_service.model.Document;
 import com.panchayat_service.service.DocumentService;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.*;
-import org.springframework.web.multipart.MultipartFile;
 
-import java.util.List;
-
-@CrossOrigin(origins = "http://localhost:5173")
+@CrossOrigin(origins = "http://localhost:5173", allowCredentials = "true")
 @RestController
 @RequestMapping("/api/documents")
 public class DocumentController {
@@ -17,61 +31,57 @@ public class DocumentController {
     @Autowired
     private DocumentService documentService;
 
-    /**
-     * Upload document.
-     * @param file The document file to be uploaded.
-     * @param userId The ID of the user uploading the document.
-     * @param documentName The name of the document.
-     * @return ResponseEntity indicating success or failure.
-     */
+    // This method is correct and remains unchanged.
     @PostMapping("/upload")
     public ResponseEntity<String> uploadDocument(
             @RequestParam("file") MultipartFile file,
-            @RequestParam("userId") Long userId,
-            @RequestParam("documentName") String documentName) {
+            @RequestParam("documentName") String documentName,
+            Authentication authentication) {
+        
         if (file.isEmpty()) {
             return ResponseEntity.badRequest().body("File is missing");
         }
         try {
-            documentService.uploadDocument(file, userId, documentName);
+            String username = authentication.getName();
+            documentService.uploadDocument(file, username, documentName);
             return ResponseEntity.ok("Document uploaded successfully!");
         } catch (RuntimeException e) {
-            return ResponseEntity.status(400).body("Error uploading document: " + e.getMessage());
+            return ResponseEntity.status(400).body(e.getMessage());
         }
     }
 
-    /**
-     * Get documents uploaded by a user.
-     * @param userId The ID of the user.
-     * @return ResponseEntity containing a list of documents.
-     */
+    // This method is correct and remains unchanged.
     @GetMapping("/user/{userId}")
     public ResponseEntity<List<Document>> getDocumentsByUser(@PathVariable Long userId) {
         List<Document> documents = documentService.getDocumentsByUser(userId);
-        // Limit documents to first 10 for testing
-        return ResponseEntity.ok(documents.stream().limit(10).toList());
+        return ResponseEntity.ok(documents);
     }
-
-    /**
-     * Download a document by its ID.
-     * @param docId The ID of the document.
-     * @return ResponseEntity containing the document data.
-     */
+    
+    // REWRITTEN AND ENHANCED DOWNLOAD METHOD
     @GetMapping("/download/{docId}")
     public ResponseEntity<byte[]> downloadDocument(@PathVariable Long docId) {
         try {
-            byte[] documentData = documentService.downloadDocument(docId);
-            return ResponseEntity.ok(documentData);
+            Document document = documentService.findDocumentById(docId);
+            byte[] documentData = document.getDocumentData();
+
+            HttpHeaders headers = new HttpHeaders();
+            
+            // This header tells the browser to try to display the file inline, but also provides the original filename.
+            headers.setContentDispositionFormData("inline", document.getDocumentName());
+            
+            // This header tells the browser the file's actual type (e.g., image/png), so it can render it correctly.
+            headers.setContentType(getMediaTypeForFileName(document.getDocumentName()));
+
+            return ResponseEntity.ok()
+                    .headers(headers)
+                    .body(documentData);
+                    
         } catch (RuntimeException e) {
-            return ResponseEntity.status(404).body(null); // Return 404 if document is not found
+            return ResponseEntity.status(404).body(null);
         }
     }
 
-    /**
-     * Delete a document by its ID.
-     * @param docId The ID of the document to be deleted.
-     * @return ResponseEntity indicating success or failure.
-     */
+    // This method is correct and remains unchanged.
     @DeleteMapping("/delete/{docId}")
     public ResponseEntity<String> deleteDocument(@PathVariable Long docId) {
         try {
@@ -79,6 +89,41 @@ public class DocumentController {
             return ResponseEntity.ok("Document deleted successfully!");
         } catch (RuntimeException e) {
             return ResponseEntity.status(404).body("Document not found: " + e.getMessage());
+        }
+    }
+    
+    // HELPER METHOD to determine the MIME type from the filename.
+    private MediaType getMediaTypeForFileName(String fileName) {
+        String extension = Optional.ofNullable(fileName)
+                .filter(f -> f.contains("."))
+                .map(f -> f.substring(f.lastIndexOf(".") + 1).toLowerCase())
+                .orElse("");
+
+        return switch (extension) {
+            case "pdf" -> MediaType.APPLICATION_PDF;
+            case "png" -> MediaType.IMAGE_PNG;
+            case "jpg", "jpeg" -> MediaType.IMAGE_JPEG;
+            case "gif" -> MediaType.IMAGE_GIF;
+            default -> // A safe fallback for unknown file types that forces download.
+                    MediaType.APPLICATION_OCTET_STREAM;
+        };
+    }
+
+    // REPLACED THE OLD @PutMapping
+    @PostMapping("/update/{docId}")
+    public ResponseEntity<Document> updateDocument(
+            @PathVariable Long docId,
+            @RequestParam("newName") String newName,
+            @RequestParam(value = "file", required = false) MultipartFile file) {
+        try {
+            Document updatedDocument = documentService.updateDocument(docId, newName, file);
+            return ResponseEntity.ok(updatedDocument);
+        } catch (IOException e) {
+            // Handle potential file processing errors
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).build();
+        } catch (RuntimeException e) {
+            // Handle "Document not found" errors
+            return ResponseEntity.notFound().build();
         }
     }
 }

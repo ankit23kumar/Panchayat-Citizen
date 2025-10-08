@@ -1,6 +1,7 @@
 package com.panchayat_service.model;
 
 import jakarta.persistence.*;
+import com.fasterxml.jackson.annotation.JsonIgnore; 
 import com.fasterxml.jackson.annotation.JsonManagedReference;
 import java.util.List;
 
@@ -23,14 +24,16 @@ public class User {
     private String mobileNumber;
 
     // One-to-many relationship with ServiceRequest
-    @OneToMany(mappedBy = "user", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.EAGER)
+    @OneToMany(mappedBy = "user", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.LAZY)
     @JsonManagedReference
+    @JsonIgnore
     private List<ServiceRequest> serviceRequests;
 
 
     // Document Management
-    @OneToMany(mappedBy = "user", cascade = CascadeType.ALL, orphanRemoval = true ,fetch = FetchType.EAGER)
+    @OneToMany(mappedBy = "user", cascade = CascadeType.ALL, orphanRemoval = true ,fetch = FetchType.LAZY)
     @JsonManagedReference
+    @JsonIgnore
     private List<Document> documents;
 
     // Getters and Setters

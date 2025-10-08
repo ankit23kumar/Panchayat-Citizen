@@ -1,61 +1,84 @@
-import React, { useState } from 'react'; 
+// src/pages/Auth/Login.jsx
+
+import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useLanguage } from '../../contexts/LanguageContext';
-import { loginUser } from '../../services/api'; 
+import { useAuth } from '../../components/AuthContext';
+import { loginUser, getProfile } from '../../services/api';
 import AuthHeader from './AuthHeader';
 import './Auth.css';
 
 function Login() {
   const { language } = useLanguage();
   const navigate = useNavigate();
-  const [userData, setUserData] = useState({
+  const { login ,logout} = useAuth();
+
+  const [credentials, setCredentials] = useState({
     username: '',
     password: '',
     role: 'citizen',
-    rememberMe: false, // Include rememberMe here
   });
   const [error, setError] = useState(null);
+  const [isLoading, setIsLoading] = useState(false);
 
-  // Handle input changes
   const handleInputChange = (e) => {
-    const { name, value, type, checked } = e.target;
-    if (name === "rememberMe") {
-      setUserData({
-        ...userData,
-        rememberMe: checked,  // Update rememberMe here
-      });
-    } else {
-      setUserData({
-        ...userData,
-        [name]: value,
-      });
-    }
-  };
-
-  // Reset error message when user starts typing
-  const handleInputFocus = () => {
-    setError(null);
+    const { name, value } = e.target;
+    setCredentials({ ...credentials, [name]: value });
   };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    
-    if (!userData.username || !userData.password) {
+    setError(null);
+    setIsLoading(true);
+
+    if (!credentials.username || !credentials.password) {
       setError('Username and Password are required');
+      setIsLoading(false);
       return;
     }
 
     try {
-      const loginData = await loginUser({ ...userData, rememberMe: userData.rememberMe });
-      localStorage.setItem('token', loginData.token);
-      localStorage.setItem('role', userData.role);
-      if (userData.role === 'admin') {
+      await logout();
+      console.log('Step 1: Attempting login...');
+      await loginUser(credentials);
+      console.log('Step 1: Login API call successful.');
+
+      console.log('Step 2: Fetching user profile...');
+      const profileData = await getProfile(credentials.role);
+      
+      // ===== NEW DEBUGGING LINE =====
+      console.log('Step 2: Profile data received:', profileData);
+      // ==============================
+
+      // Check if profileData is valid before proceeding
+      if (!profileData || typeof profileData !== 'object') {
+        throw new Error('Received invalid profile data from server.');
+      }
+      
+      console.log('Step 3: Saving user to context...');
+      const userToSave = {
+        ...profileData,
+        username: credentials.username,
+        password: credentials.password,
+        // role: credentials.role,
+      };
+      
+      login(userToSave);
+      console.log('Step 3: User saved successfully.');
+
+      console.log('Step 4: Redirecting to dashboard...');
+      if (credentials.role === 'admin') {
         navigate('/admin/dashboard');
       } else {
         navigate('/citizen/dashboard');
       }
     } catch (err) {
-      setError('Login failed. Please check your credentials.');
+      // ===== NEW DEBUGGING LINES =====
+      console.error('An error occurred during the login process:', err);
+      setError('Login failed. Please check the console for more details.');
+      // ===============================
+    } finally {
+      setIsLoading(false);
     }
   };
 
@@ -66,6 +89,7 @@ function Login() {
         <h2 className="text-center mb-4">
           {language === 'en' ? 'Login' : 'लॉगिन'}
         </h2>
+        {/* The rest of your form JSX remains the same */}
         <form onSubmit={handleSubmit}>
           <div className="mb-3">
             <label className="form-label">
@@ -75,9 +99,8 @@ function Login() {
               type="text"
               className="form-control"
               name="username"
-              value={userData.username}
+              value={credentials.username}
               onChange={handleInputChange}
-              onFocus={handleInputFocus} // Reset error on focus
               placeholder={language === 'en' ? 'Enter username' : 'उपयोगकर्ता नाम दर्ज करें'}
             />
           </div>
@@ -89,9 +112,8 @@ function Login() {
               type="password"
               className="form-control"
               name="password"
-              value={userData.password}
+              value={credentials.password}
               onChange={handleInputChange}
-              onFocus={handleInputFocus} // Reset error on focus
               placeholder={language === 'en' ? 'Enter password' : 'पासवर्ड दर्ज करें'}
             />
           </div>
@@ -102,27 +124,16 @@ function Login() {
             <select
               className="form-select"
               name="role"
-              value={userData.role}
+              value={credentials.role}
               onChange={handleInputChange}
             >
               <option value="citizen">{language === 'en' ? 'Citizen' : 'नागरिक'}</option>
               <option value="admin">{language === 'en' ? 'Admin' : 'व्यवस्थापक'}</option>
             </select>
           </div>
-          <div className="mb-3">
-            <label>
-              <input
-                type="checkbox"
-                name="rememberMe"
-                checked={userData.rememberMe}
-                onChange={handleInputChange}
-              />{' '}
-              {language === 'en' ? 'Remember me on this Computer' : 'इस कंप्यूटर पर मुझे याद रखें'}
-            </label>
-          </div>
           {error && <p className="text-danger">{error}</p>}
-          <button type="submit" className="btn btn-primary w-100">
-            {language === 'en' ? 'Login' : 'लॉगिन'}
+          <button type="submit" className="btn btn-primary w-100" disabled={isLoading}>
+            {isLoading ? 'Logging in...' : (language === 'en' ? 'Login' : 'लॉगिन')}
           </button>
           <div className="text-center mt-3">
             {language === 'en' ? "Don't have an account?" : 'कोई खाता नहीं है?'}{' '}

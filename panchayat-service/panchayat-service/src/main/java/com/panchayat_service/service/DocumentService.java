@@ -1,16 +1,16 @@
 package com.panchayat_service.service;
 
-import com.panchayat_service.model.Document;
-import com.panchayat_service.repository.DocumentRepository;
-import com.panchayat_service.model.User;
-import com.panchayat_service.repository.UserRepository;
+import java.io.IOException;
+import java.util.List;
+
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
 
-import java.io.IOException;
-import java.util.List;
-import java.util.Optional;
+import com.panchayat_service.model.Document;
+import com.panchayat_service.model.User;
+import com.panchayat_service.repository.DocumentRepository;
+import com.panchayat_service.repository.UserRepository;
 
 @Service
 public class DocumentService {
@@ -22,64 +22,84 @@ public class DocumentService {
     private UserRepository userRepository;
 
     /**
-     * Upload document (Admin and Citizen)
-     * @param file The document file to be uploaded.
-     * @param userId The ID of the user uploading the document.
-     * @param documentName The name of the document.
-     * @throws RuntimeException if the user is not found or document upload fails.
+     * Uploads a document for the authenticated user.
      */
-    public void uploadDocument(MultipartFile file, Long userId, String documentName) {
+    public void uploadDocument(MultipartFile file, String username, String documentName) {
         try {
-            Optional<User> user = userRepository.findById(userId);
-            if (user.isPresent()) {
-                Document document = new Document();
-                document.setDocumentName(documentName);
-                document.setDocumentData(file.getBytes()); // Store file as BLOB
-                document.setUser(user.get());
-                documentRepository.save(document);
-            } else {
-                throw new RuntimeException("User not found");
-            }
+            User user = userRepository.findByUsername(username)
+                    .orElseThrow(() -> new RuntimeException("Authenticated user not found"));
+            
+            Document document = new Document();
+            document.setDocumentName(documentName);
+            document.setDocumentData(file.getBytes());
+            document.setUser(user);
+            documentRepository.save(document);
+            
         } catch (IOException e) {
-            throw new RuntimeException("Failed to upload document", e);
+            throw new RuntimeException("Failed to store file data", e);
         }
     }
 
     /**
-     * Retrieve all documents uploaded by a user.
-     * @param userId The ID of the user.
-     * @return List of documents uploaded by the user.
+     * Retrieves all documents for a given user ID.
      */
     public List<Document> getDocumentsByUser(Long userId) {
         return documentRepository.findByUserId(userId);
     }
-
+    
     /**
-     * Download document data.
-     * @param docId The ID of the document to be downloaded.
-     * @return The document data.
-     * @throws RuntimeException if the document is not found.
+     * Finds a single document entity by its ID.
+     * This is used by the controller to get the document's name and data.
      */
-    public byte[] downloadDocument(Long docId) {
-        Optional<Document> document = documentRepository.findById(docId);
-        if (document.isPresent()) {
-            return document.get().getDocumentData();
-        } else {
-            throw new RuntimeException("Document not found");
-        }
+    public Document findDocumentById(Long docId) {
+        return documentRepository.findById(docId)
+                .orElseThrow(() -> new RuntimeException("Document not found with ID: " + docId));
     }
 
     /**
-     * Delete document by its ID.
-     * @param docId The ID of the document to be deleted.
-     * @throws RuntimeException if the document is not found.
+     * Retrieves the raw byte data of a document.
+     */
+    public byte[] downloadDocument(Long docId) {
+        return findDocumentById(docId).getDocumentData();
+    }
+
+    /**
+     * Deletes a document by its ID.
      */
     public void deleteDocument(Long docId) {
-        Optional<Document> document = documentRepository.findById(docId);
-        if (document.isPresent()) {
-            documentRepository.delete(document.get());
-        } else {
+        if (!documentRepository.existsById(docId)) {
             throw new RuntimeException("Document not found");
         }
+        documentRepository.deleteById(docId);
+    }
+
+    
+    // NEW, MORE POWERFUL UPDATE METHOD
+    public Document updateDocument(Long docId, String newNameWithoutExt, MultipartFile file) throws IOException {
+        Document document = findDocumentById(docId);
+        String finalName;
+
+        if (file != null && !file.isEmpty()) {
+            // If a new file is uploaded, update its binary data
+            document.setDocumentData(file.getBytes());
+            // And use the new file's extension for the final name
+            String originalFileName = file.getOriginalFilename();
+            String extension = "";
+            if (originalFileName != null && originalFileName.contains(".")) {
+                extension = originalFileName.substring(originalFileName.lastIndexOf('.'));
+            }
+            finalName = newNameWithoutExt + extension;
+        } else {
+            // If no new file, just rename, preserving the old extension
+            String originalDocumentName = document.getDocumentName();
+            String extension = "";
+            if (originalDocumentName != null && originalDocumentName.contains(".")) {
+                extension = originalDocumentName.substring(originalDocumentName.lastIndexOf('.'));
+            }
+            finalName = newNameWithoutExt + extension;
+        }
+        
+        document.setDocumentName(finalName);
+        return documentRepository.save(document);
     }
 }

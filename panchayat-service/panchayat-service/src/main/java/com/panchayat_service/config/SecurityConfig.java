@@ -1,10 +1,10 @@
 package com.panchayat_service.config;
 
-import com.panchayat_service.service.CustomUserDetailsService;
+import javax.sql.DataSource;
+
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.security.authentication.AuthenticationManager;
-import org.springframework.security.authentication.dao.DaoAuthenticationProvider;
 import org.springframework.security.config.annotation.authentication.configuration.AuthenticationConfiguration;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
@@ -15,12 +15,13 @@ import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.RememberMeServices;
+import org.springframework.security.web.authentication.rememberme.JdbcTokenRepositoryImpl;
 import org.springframework.security.web.authentication.rememberme.PersistentTokenBasedRememberMeServices;
 import org.springframework.security.web.authentication.rememberme.PersistentTokenRepository;
-import org.springframework.security.web.authentication.rememberme.JdbcTokenRepositoryImpl;
 import org.springframework.security.web.authentication.www.BasicAuthenticationEntryPoint;
+import static org.springframework.security.config.Customizer.withDefaults; // 1. ADD THIS IMPORT
 
-import javax.sql.DataSource;
+import com.panchayat_service.service.CustomUserDetailsService;
 
 @Configuration
 public class SecurityConfig {
@@ -37,15 +38,6 @@ public class SecurityConfig {
     @Bean
     public PasswordEncoder passwordEncoder() {
         return new BCryptPasswordEncoder();
-    }
-
-    // DaoAuthenticationProvider
-    @Bean
-    public DaoAuthenticationProvider authenticationProvider() {
-        DaoAuthenticationProvider authProvider = new DaoAuthenticationProvider();
-        authProvider.setUserDetailsService(customUserDetailsService);
-        authProvider.setPasswordEncoder(passwordEncoder());
-        return authProvider;
     }
 
     //  AuthenticationManager
@@ -76,9 +68,16 @@ public class SecurityConfig {
     @Bean
     public SecurityFilterChain securityFilterChain(HttpSecurity http, RememberMeServices rememberMeServices) throws Exception {
         http
+                .cors(withDefaults()) // 2. ADD THIS LINE TO INTEGRATE CORS
                 .csrf(csrf -> csrf.disable())
                 .authorizeHttpRequests(authz -> authz
-                        .requestMatchers("/api/admin/register", "/api/citizen/register", "/api/admin/login", "/api/citizen/login").permitAll()
+                        .requestMatchers(
+                            "/api/admin/register", 
+                            "/api/citizen/register", 
+                            "/api/admin/login", 
+                            "/api/citizen/login", 
+                            "/api/logout" // Corrected typo here
+                        ).permitAll()
                         .requestMatchers("/api/notifications/**").permitAll()
                         .requestMatchers("/api/admin/notifications/**").permitAll()
                         .requestMatchers("/api/admin/**").hasRole("ADMIN")
@@ -91,11 +90,13 @@ public class SecurityConfig {
                         .rememberMeServices(rememberMeServices)
                         .key("abcsecure-key-123456"))
                 .logout(logout -> logout
-                        .logoutUrl("/logout")
-                        .logoutSuccessUrl("/login")
+                        .logoutUrl("/api/logout")
+                        .logoutSuccessHandler((request, response, authentication) -> {
+                            // Don't redirect, just send a 200 OK for APIs
+                            response.setStatus(200); 
+                        })
                         .deleteCookies("JSESSIONID", "remember-me")
                         .permitAll());
-
         return http.build();
     }
 

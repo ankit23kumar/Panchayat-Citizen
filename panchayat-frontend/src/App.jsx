@@ -1,3 +1,5 @@
+// src/App.jsx
+
 import React from 'react';
 import 'bootstrap/dist/css/bootstrap.min.css';
 import { BrowserRouter as Router, Routes, Route } from 'react-router-dom';
@@ -60,8 +62,9 @@ function App() {
             <Route path="/contact-us" element={<ContactUs />} />
             <Route path="about" element={<About/>}/>
             <Route path="services" element={<Services/>}/>
-            {/* Protected Admin Routes */}
-            <Route element={<ProtectedRoute role="admin" />}>
+
+            {/* Protected Admin Routes - UPDATED */}
+            <Route element={<ProtectedRoute requiredRole="ADMIN" />}>
               <Route path="/admin/dashboard" element={<Layout Sidebar={AdminSidebar} Header={AdminHeader} Component={AdminDashboard} />} />
               <Route path="/admin/profile" element={<Layout Sidebar={AdminSidebar} Header={AdminHeader} Component={AdminProfile} />} />
               <Route path="/admin/services" element={<Layout Sidebar={AdminSidebar} Header={AdminHeader} Component={AdminServices} />} />
@@ -71,8 +74,8 @@ function App() {
               <Route path="/admin/update-profile" element={<Layout Sidebar={AdminSidebar} Header={AdminHeader} Component={UpdateProfile} />} />
             </Route>
 
-            {/* Protected Citizen Routes */}
-            <Route element={<ProtectedRoute role="citizen" />}>
+            {/* Protected Citizen Routes - UPDATED */}
+            <Route element={<ProtectedRoute requiredRole="CITIZEN" />}>
               <Route path="/citizen/dashboard" element={<Layout Sidebar={CitizenSidebar} Header={CitizenHeader} Component={CitizenDashboard} />} />
               <Route path="/citizen/profile" element={<Layout Sidebar={CitizenSidebar} Header={CitizenHeader} Component={CitizenProfile} />} />
               <Route path="/citizen/services" element={<Layout Sidebar={CitizenSidebar} Header={CitizenHeader} Component={CitizenServices} />} />
