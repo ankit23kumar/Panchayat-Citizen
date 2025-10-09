@@ -47,6 +47,10 @@ public class DocumentService {
         return documentRepository.findByUserId(userId);
     }
     
+    public List<Document> getAllDocuments() {
+        return documentRepository.findAll();
+    }
+    
     /**
      * Finds a single document entity by its ID.
      * This is used by the controller to get the document's name and data.

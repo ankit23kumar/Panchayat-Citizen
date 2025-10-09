@@ -191,6 +191,16 @@ export const updateDocument = async (docId, newName, file) => {
   }
 };
 
+// ADD THIS NEW FUNCTION
+export const getAllDocuments = async () => {
+  try {
+    const response = await api.get('/documents/all');
+    return response.data;
+  } catch (error) {
+    handleApiError(error, 'fetching all documents');
+  }
+};
+
 // ======================
 // SERVICE REQUEST APIs
 // ======================

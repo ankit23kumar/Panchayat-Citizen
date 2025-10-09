@@ -1,5 +1,6 @@
 package com.panchayat_service.controller;
 
+import java.io.IOException;
 import java.util.List;
 import java.util.Optional;
 
@@ -18,7 +19,6 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
-import java.io.IOException;
 
 import com.panchayat_service.model.Document;
 import com.panchayat_service.service.DocumentService;
@@ -125,5 +125,14 @@ public class DocumentController {
             // Handle "Document not found" errors
             return ResponseEntity.notFound().build();
         }
+    }
+    
+    /**
+     * Admin: Get all documents from all users.
+     */
+    @GetMapping("/all")
+    public ResponseEntity<List<Document>> getAllDocuments() {
+        List<Document> documents = documentService.getAllDocuments();
+        return ResponseEntity.ok(documents);
     }
 }

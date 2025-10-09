@@ -1,134 +1,144 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState, useEffect } from 'react';
+// 1. Import all necessary API functions and Bootstrap components
 import { createServiceRequest, getServiceRequestsByUserId } from '../../services/api';
+import { useAuth } from '../../components/AuthContext';
+import { Form, Button, Table, Spinner, Alert, Badge } from 'react-bootstrap';
 
-const CitizenServices = ({ username, password, userId }) => {
-  const [serviceType, setServiceType] = useState('');
-  const [description, setDescription] = useState('');
-  const [responseMessage, setResponseMessage] = useState('');
-  const [serviceRequests, setServiceRequests] = useState([]);
-  const [isLoading, setIsLoading] = useState(false);  // Loading state
+function CitizenServices() {
+  const { user } = useAuth(); // 2. Get the logged-in user from the context
+  
+  const [requests, setRequests] = useState([]);
+  const [newRequest, setNewRequest] = useState({
+    serviceType: '',
+    description: '',
+  });
+  
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [submitError, setSubmitError] = useState('');
 
-  // Fetch service requests for the citizen by userId
+  const fetchRequests = async (userId) => {
+    try {
+      setLoading(true);
+      setError('');
+      const data = await getServiceRequestsByUserId(userId);
+      setRequests(data);
+    } catch (err) {
+      console.error('Error fetching service requests:', err);
+      setError('Failed to load your service requests. Please try again later.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  // 3. Use useEffect to fetch data only when the user ID is available
   useEffect(() => {
-    const fetchRequests = async () => {
-      if (!userId || !username || !password) {
-        setResponseMessage('User is not authenticated.');
-        return;
-      }
+    if (user && user.id) {
+      fetchRequests(user.id);
+    }
+  }, [user]);
 
-      setIsLoading(true);  // Start loading
-
-      try {
-        const requests = await getServiceRequestsByUserId(userId, username, password);
-        setServiceRequests(requests);
-      } catch (error) {
-        setResponseMessage('Error fetching service requests.');
-      } finally {
-        setIsLoading(false);  // Stop loading
-      }
-    };
-
-    fetchRequests();
-  }, [username, password, userId]);
+  const handleInputChange = (e) => {
+    const { name, value } = e.target;
+    setNewRequest({ ...newRequest, [name]: value });
+  };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-
-    if (!serviceType || !description) {
-      setResponseMessage('Please fill out all fields.');
+    if (!newRequest.serviceType || !newRequest.description) {
+      setSubmitError('Both Service Type and Description are required.');
       return;
     }
+    setSubmitError('');
 
     try {
-      const requestData = {
-        serviceType,
-        description,
-        status: 'Pending', // Default status for new requests
+      // 4. Associate the new request with the logged-in user's ID
+      const requestData = { 
+        ...newRequest, 
+        user: { id: user.id }, // Correctly nest the user object
+        status: 'Pending' 
       };
-
-      setResponseMessage('Submitting service request...');
-      await createServiceRequest(requestData, username, password);
-      setResponseMessage('Service request submitted successfully!');
-      setServiceType('');
-      setDescription('');
+      await createServiceRequest(requestData);
       
-      // Refetch updated requests
-      const updatedRequests = await getServiceRequestsByUserId(userId, username, password);
-      setServiceRequests(updatedRequests);
-    } catch (error) {
-      setResponseMessage('Error submitting service request.');
+      // Clear the form and refresh the list of requests
+      setNewRequest({ serviceType: '', description: '' });
+      await fetchRequests(user.id);
+    } catch (err) {
+      console.error('Error submitting service request:', err);
+      setSubmitError('An error occurred while submitting your request.');
+    }
+  };
+
+  // Helper function to determine the color of the status badge
+  const getStatusVariant = (status) => {
+    switch (status?.toLowerCase()) {
+        case 'approved': return 'success';
+        case 'rejected': return 'danger';
+        default: return 'secondary'; // Pending or other statuses
     }
   };
 
   return (
-    <div className="container">
-      <h2 className="my-4">Service Requests</h2>
+    <div className="container mt-4">
+      <h2>Service Requests</h2>
       
-      {/* Service Request Form */}
-      <h3>Submit a New Request</h3>
-      <form onSubmit={handleSubmit} style={{ padding: '20px', border: '1px solid #ccc', borderRadius: '5px' }}>
-        <div className="mb-3">
-          <label className="form-label">Service Type:</label>
-          <input
-            type="text"
-            className="form-control"
-            value={serviceType}
-            onChange={(e) => setServiceType(e.target.value)}
-            required
-          />
-        </div>
-        <div className="mb-3">
-          <label className="form-label">Description:</label>
-          <textarea
-            className="form-control"
-            value={description}
-            onChange={(e) => setDescription(e.target.value)}
-            required
-          />
-        </div>
-        <button type="submit" className="btn btn-primary" disabled={isLoading || !serviceType || !description}>
-          {isLoading ? 'Submitting...' : 'Submit Request'}
-        </button>
-      </form>
+      <div className="card p-4 mb-5 shadow-sm">
+        <h3 className="mb-3">Submit a New Request</h3>
+        <Form onSubmit={handleSubmit}>
+          <Form.Group className="mb-3">
+            <Form.Label>Service Type:</Form.Label>
+            <Form.Control type="text" name="serviceType" value={newRequest.serviceType} onChange={handleInputChange} placeholder="e.g., Birth Certificate, Water Connection"/>
+          </Form.Group>
+          <Form.Group className="mb-3">
+            <Form.Label>Description:</Form.Label>
+            <Form.Control as="textarea" rows={3} name="description" value={newRequest.description} onChange={handleInputChange} placeholder="Provide specific details about your request"/>
+          </Form.Group>
+          <Button type="submit" disabled={!newRequest.serviceType || !newRequest.description}>Submit Request</Button>
+          {submitError && <Alert variant="danger" className="mt-3">{submitError}</Alert>}
+        </Form>
+      </div>
       
-      {responseMessage && <p className="mt-3">{responseMessage}</p>}
-
-      {/* Display the list of service requests */}
-      <h3 className="my-4">Your Service Requests</h3>
-      {isLoading ? (
-        <p>Loading service requests...</p>
+      <h3>Your Service Requests</h3>
+      {loading ? (
+        <div className="text-center p-5"><Spinner animation="border" /></div>
+      ) : error ? (
+        <Alert variant="danger">{error}</Alert>
       ) : (
-        <table className="table table-bordered">
+        <Table striped bordered hover responsive>
           <thead>
             <tr>
+              <th>#</th>
               <th>Service Type</th>
               <th>Description</th>
               <th>Status</th>
-              <th>Response</th>
-              <th>Created Date</th>
+              <th>Admin Response</th>
             </tr>
           </thead>
           <tbody>
-            {serviceRequests.length > 0 ? (
-              serviceRequests.map((request) => (
-                <tr key={request.service_id}>
-                  <td>{request.serviceType}</td>
-                  <td>{request.description}</td>
-                  <td>{request.status}</td>
-                  <td>{request.response || 'No response yet'}</td>
-                  <td>{request.createdDate ? new Date(request.createdDate).toLocaleString() : 'N/A'}</td>
+            {requests.length > 0 ? (
+              requests.map((req, index) => (
+                <tr key={req.service_id}>
+                  <td>{index + 1}</td>
+                  <td>{req.serviceType}</td>
+                  <td>{req.description}</td>
+                  <td>
+                    <Badge bg={getStatusVariant(req.status)}>
+                      {req.status || 'N/A'}
+                    </Badge>
+                  </td>
+                  <td>{req.response || 'No response yet'}</td>
                 </tr>
               ))
             ) : (
               <tr>
-                <td colSpan="5" className="text-center">No service requests found.</td>
+                <td colSpan="5" className="text-center">You have not submitted any service requests.</td>
               </tr>
             )}
           </tbody>
-        </table>
+        </Table>
       )}
     </div>
   );
-};
+}
 
 export default CitizenServices;
